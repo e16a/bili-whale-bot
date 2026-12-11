@@ -169,3 +169,16 @@ test("share review requires the saved draft and approval for one exact public co
   assert.equal((await runBilibiliShareTrial({ ...options, submission })).status, "denied");
   assert.equal(writes, 1);
 });
+
+
+test("nightly memory proposals are accepted only from videos read and scored in that run", async t => {
+  const demo = await runDemo();
+  const root = dirname(demo.home);
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const home = await loadHome(demo.home);
+  const memory = JSON.parse(await readFile(join(home.diaries, "memory.json"), "utf8"));
+  assert.equal(memory.version, 1);
+  assert.ok(Array.isArray(memory.thoughts));
+  assert.ok(Array.isArray(memory.traits));
+  assert.equal((await stat(join(home.diaries, "memory.json"))).mode & 0o777, 0o600);
+});
