@@ -35,7 +35,7 @@ export async function reserveNight(stateDirectory: string, date: string) {
   return directory;
 }
 
-export async function writeNightRecord(directory: string, filename: "decision.json" | "run.json" | "drafts.json", record: unknown) {
+export async function writeNightRecord(directory: string, filename: "decision.json" | "run.json" | "drafts.json" | "memory-audit.json", record: unknown) {
   await checkNightStateDirectory(directory);
   await writeFile(join(directory, filename), JSON.stringify(record, null, 2) + "\n", {
     flag: "wx", mode: 0o600, flush: true,

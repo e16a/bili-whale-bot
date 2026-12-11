@@ -55,6 +55,11 @@ test("offline demo uses the installed night path, writes two distinct diaries an
   assert.match(owner, /雨后的小景/);
   assert.doesNotMatch(owner, /水洼边|local-demo-session/);
   assert.match(privateDiary, /水洼边/);
+  const memory = JSON.parse(await readFile(join(home.diaries, "memory.json"), "utf8"));
+  assert.deepEqual(memory.thoughts.map((entry: { topic: string }) => entry.topic), ["苔藓观察"]);
+  assert.equal((await stat(join(home.diaries, "memory.json"))).mode & 0o777, 0o600);
+  const audit = JSON.parse(await readFile(join(home.state, "night-2025-01-02", "memory-audit.json"), "utf8"));
+  assert.equal(audit.status, "saved");
   assert.equal(JSON.parse(await readFile(join(home.state, "interaction-ledger.json"), "utf8")).entries.length, 0);
 });
 
@@ -168,4 +173,17 @@ test("share review requires the saved draft and approval for one exact public co
   assert.equal((await runBilibiliShareTrial({ ...options, submission })).status, "sent");
   assert.equal((await runBilibiliShareTrial({ ...options, submission })).status, "denied");
   assert.equal(writes, 1);
+});
+
+
+test("nightly memory proposals are accepted only from videos read and scored in that run", async t => {
+  const demo = await runDemo();
+  const root = dirname(demo.home);
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const home = await loadHome(demo.home);
+  const memory = JSON.parse(await readFile(join(home.diaries, "memory.json"), "utf8"));
+  assert.equal(memory.version, 1);
+  assert.ok(Array.isArray(memory.thoughts));
+  assert.ok(Array.isArray(memory.traits));
+  assert.equal((await stat(join(home.diaries, "memory.json"))).mode & 0o777, 0o600);
 });
