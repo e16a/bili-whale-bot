@@ -237,7 +237,9 @@ export async function runNight({
     const writeDiary: AgentTool<typeof diaryArgs> = {
       name: "write_diary", label: "准备今晚的日记", parameters: diaryArgs,
       description: "写给主人或自己。每本各写一次，宿主会在本轮结束时分别追加。",
-      execute: async (_id, { diary, text, memory }) => {
+      execute: async (_id, args) => {
+        const { diary, text } = args;
+        const memory = (args as typeof args & { memory?: unknown }).memory;
         const clean = cleanText(text).trim();
         if (!clean) return rejectTool("empty_diary");
         if (clean.length > 8_000) return rejectTool("diary_too_long");
