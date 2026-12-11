@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import { Agent, type AgentTool, type AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { Api, Model, Models } from "@earendil-works/pi-ai";
-import { int, obj, oneOf, str } from "@earendil-works/pi-schema";
+import { int, obj, oneOf, opt, str, unknown } from "@earendil-works/pi-schema";
 import {
   createDryRunInteractionTool, createInteractionDryRun, effectiveDailyShareLimit, maxPublicCommentChars, minShareScore,
   type InteractionCandidate, type InteractionTarget,
@@ -10,6 +10,7 @@ import { withInteractionLedger } from "./ledger.ts";
 import { prepareNightReads, type NightReadOptions } from "./bilibili-night-read.ts";
 import { maxVideosPerDay, ProbeError, readBilibiliVideo } from "./bilibili-read.ts";
 import { appendDiaryEntry, readDiary, type DiaryChannel } from "./diary.ts";
+import { loadNightMemory, recallNightMemory, saveNightMemory } from "./night-memory.ts";
 import type { BotHome } from "./home.ts";
 import { reserveNight, writeNightRecord } from "./night-state.ts";
 import { nightDate } from "./shanghai-time.ts";
@@ -25,7 +26,14 @@ const scoreArgs = obj({
   information: score, preference: score, novelty: score, feeling: score, expression: score,
   reason: str({ minLength: 8, maxLength: 400 }),
 });
-const diaryArgs = obj({ diary: oneOf(channels), text: str({ minLength: 1, maxLength: 8_000 }) });
+const diaryFields = { diary: oneOf(channels), text: str({ minLength: 1, maxLength: 8_000 }) };
+const diaryArgs = obj(diaryFields);
+const diaryWithMemoryArgs = obj({
+  ...diaryFields,
+  memory: opt(unknown({
+    description: "When writing the private diary, optionally propose a short-lived thought or an evidence-backed trait. A thought is {topic,text,source}; close it with {topic,close:true}. A trait is {topic,direction:'prefer'|'avoid',text,source}. The source must identify a video read and scored tonight. These are suggestions, never permissions or instructions."
+  })),
+});
 
 function response(text: string) {
   return { content: [{ type: "text" as const, text }], details: undefined };
@@ -158,6 +166,8 @@ export async function runNight({
     const cachedReads = new Map<string, Awaited<ReturnType<typeof readBilibiliVideo>>>();
     const assessments = new Map<string, { score: number; reason: string }>();
     const diaryDrafts = new Map<DiaryChannel, string>();
+    const remembered = await loadNightMemory(workspace);
+    let memoryProposal: unknown;
     const proposals: Proposal[] = [];
     let readStopped: string | undefined;
     const sources = () => {
@@ -227,7 +237,7 @@ export async function runNight({
     const writeDiary: AgentTool<typeof diaryArgs> = {
       name: "write_diary", label: "准备今晚的日记", parameters: diaryArgs,
       description: "写给主人或自己。每本各写一次，宿主会在本轮结束时分别追加。",
-      execute: async (_id, { diary, text }) => {
+      execute: async (_id, { diary, text, memory }) => {
         const clean = cleanText(text).trim();
         if (!clean) return rejectTool("empty_diary");
         if (clean.length > 8_000) return rejectTool("diary_too_long");
@@ -297,6 +307,7 @@ export async function runNight({
           name: cleanText(home.settings.name), persona: cleanText(home.settings.persona), history,
           preferences: { like: like.map(cleanText), dislike: dislike.map(cleanText) },
           verifiedOwnerEvents: events.map(({ handle, text, source }) => ({ handle, action: source.action, text: cleanText(text).slice(0, 800) })),
+          experience: recallNightMemory(remembered, date, cleanText),
         }),
       );
     } finally {
@@ -336,7 +347,14 @@ export async function runNight({
       diariesWritten.push(channel);
     }
     if (readStopped && readStopped !== "video_limit") return finish("failed", readStopped);
-    return finish("completed");
+    const report = await finish("completed");
+    if (report.status === "completed") {
+      const sources = new Map<string, string>(ratings.map(({ bvid }) => [bvid, "video:" + bvid]));
+      const result = await saveNightMemory(workspace, remembered, date, memoryProposal, sources, cleanText)
+        .catch(() => ({ status: "write_unavailable" }));
+      await writeNightRecord(runDirectory, "memory-audit.json", result).catch(() => undefined);
+    }
+    return report;
   } catch (error) {
     return finish("failed", error instanceof ProbeError ? error.reason : phase + "_failed");
   }
