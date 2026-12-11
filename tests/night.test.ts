@@ -55,6 +55,11 @@ test("offline demo uses the installed night path, writes two distinct diaries an
   assert.match(owner, /雨后的小景/);
   assert.doesNotMatch(owner, /水洼边|local-demo-session/);
   assert.match(privateDiary, /水洼边/);
+  const memory = JSON.parse(await readFile(join(home.diaries, "memory.json"), "utf8"));
+  assert.deepEqual(memory.thoughts.map((entry: { topic: string }) => entry.topic), ["苔藓观察"]);
+  assert.equal((await stat(join(home.diaries, "memory.json"))).mode & 0o777, 0o600);
+  const audit = JSON.parse(await readFile(join(home.state, "night-2025-01-02", "memory-audit.json"), "utf8"));
+  assert.equal(audit.status, "saved");
   assert.equal(JSON.parse(await readFile(join(home.state, "interaction-ledger.json"), "utf8")).entries.length, 0);
 });
 
