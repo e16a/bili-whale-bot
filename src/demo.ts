@@ -53,7 +53,7 @@ export async function runDemo() {
     fauxAssistantMessage([
       fauxToolCall("plan_interaction", { action: "share_video", target: demoVideo.bvid, text: demoComment }),
       fauxToolCall("write_diary", { diary: "owner", text: `示例里看了 ${demoVideo.bvid}。雨后的小景很值得留意。` }),
-      fauxToolCall("write_diary", { diary: "self", text: "以后再留意水洼边的细节。" }),
+      fauxToolCall("write_diary", { diary: "self", text: "以后再留意水洼边的细节。", memory: { thought: { topic: "苔藓观察", text: "想继续观察雨后苔藓。", source: demoVideo.bvid } } }),
     ], { stopReason: "toolUse" }),
     fauxAssistantMessage([fauxText("看完了。")]),
   ]);
